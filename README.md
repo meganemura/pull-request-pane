@@ -92,7 +92,9 @@ updating live on their own 60-second poll regardless — they have nothing to do
 
 Each pull request's status is fetched once as soon as the pane opens, and every 60 seconds
 after that while it stays open. A pull request with no status yet shows `fetching checks…`;
-the footer below the entries reads `status updating…` while a fetch is in flight, `status
+once one has landed it stays on screen, so a refetch of the entries (after a finished turn, or
+after a `gh` command in the session) does not take it away again. The
+footer below the entries reads `status updating…` while a fetch is in flight, `status
 <time>` once it lands. Once fetched, it draws as a `▶ checks` toggle and one coloured word —
 `failing` (red), `running` (yellow), `passing` (green), or `no checks` — so you can tell at a
 glance whether to look further. Press the toggle for the detail: a summary line (`✓<pass>

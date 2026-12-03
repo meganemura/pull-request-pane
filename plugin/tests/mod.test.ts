@@ -8,7 +8,7 @@
 import type { CommandRunInput, On, RenderInput, SessionMessage } from 'claude-code'
 import { describe, expect, mock, test, tier } from 'claude-code/testing'
 
-import { FEEDBACK_HEADER_PREFIX, reviewHeaderOf, withOrphanedReviewDropped, withReviewPreserved } from '../hooks/mod'
+import { FEEDBACK_HEADER_PREFIX, reviewHeaderOf, withOrphanedReviewDropped, withReviewPreserved, withStatusCarriedOver } from '../hooks/mod'
 import { EMPTY_REVIEW, selectionMessageOf } from '../hooks/review'
 
 tier('user')
@@ -384,6 +384,75 @@ describe('mod', () => {
       expect(result.has('pr:1')).toBe(false)
       expect(result.get('pr:2')).toBe(withUnsentText)
       expect(result.has('pr:3')).toBe(true)
+    })
+  })
+
+  describe('status across a refresh', () => {
+    const STATUS = {
+      isDraft: false,
+      mergeable: 'MERGEABLE',
+      reviewDecision: '',
+      checks: { pass: 1, fail: 0, pending: 0, skipped: 0 },
+      checkItems: [{ name: 'lint', outcome: 'pass' as const }],
+      fetchedAt: '10:00:00',
+    }
+
+    test('withStatusCarriedOver gives a fresh entry the status its own key last had', () => {
+      const prior = [
+        { kind: 'pr' as const, number: 1, title: 'old', body: 'old', url: '', state: 'OPEN', status: STATUS },
+        { kind: 'pr' as const, number: 2, title: 'other', body: 'other', url: '', state: 'OPEN' },
+      ]
+      const fresh = [
+        { kind: 'pr' as const, number: 1, title: 'NEW', body: 'NEW', url: '', state: 'OPEN' },
+        { kind: 'pr' as const, number: 2, title: 'other', body: 'other', url: '', state: 'OPEN' },
+        { kind: 'pr' as const, number: 3, title: 'new entry', body: 'b', url: '', state: 'OPEN' },
+      ]
+
+      const result = withStatusCarriedOver(prior, fresh)
+
+      // The text refreshes; only the status comes from before.
+      expect(result[0]).toEqual({ ...fresh[0], status: STATUS })
+      expect(result[1]).toBe(fresh[1])
+      expect(result[2]).toBe(fresh[2])
+    })
+
+    // An issue and a pull request can share a number, so the key, not the number, decides.
+    test('withStatusCarriedOver matches on the whole key, not the number alone', () => {
+      const prior = [{ kind: 'pr' as const, number: 7, title: 't', body: 'b', url: '', state: 'OPEN', status: STATUS }]
+      const fresh = [{ kind: 'issue' as const, number: 7, title: 't', body: 'b', url: '', state: 'OPEN' }]
+
+      expect(withStatusCarriedOver(prior, fresh)[0]).toBe(fresh[0])
+    })
+
+    test('withStatusCarriedOver is a no-op when nothing before it had a status', () => {
+      const fresh = [{ kind: 'pr' as const, number: 1, title: 't', body: 'b', url: '', state: 'OPEN' }]
+      expect(withStatusCarriedOver([], fresh)).toBe(fresh)
+    })
+
+    // A finished turn refreshes the entries, and `gh pr list` says nothing about checks. Taking
+    // its records as they come sent every pull request back to `fetching checks…` until the next
+    // poll landed, up to a minute after each turn.
+    test('a refresh after a finished turn keeps the status already drawn', async ($, on) => {
+      world(on, {
+        branch: 'feature',
+        repo: 'meganemura/app',
+        branchPrs: [{ number: 42, title: 'Add login', body: 'na', url: 'https://github.com/meganemura/app/pull/42', state: 'OPEN' }],
+        statuses: { 42: { isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }] } },
+      })
+      // Nothing sits beneath `turn.complete` in a test, so the module's own `next(e)` has
+      // nothing to reach without this. A chain event: the result is its own shape, not `{ value }`.
+      on('turn.complete', () => ({ text: 'done' }))
+      await $.session.start(SESSION)
+      await $.command.run(RUN)
+      await settle()
+      expect(textOf(await $.ui.render(PANE))).toContain('passing')
+
+      await $.turn.complete({ answer: 'done', durationMs: 1_000, isAborted: false, turnId: 'turn-1', reason: 'answer' })
+      await settle()
+
+      const text = textOf(await $.ui.render(PANE))
+      expect(text).toContain('passing')
+      expect(text).not.toContain('fetching checks…')
     })
   })
 

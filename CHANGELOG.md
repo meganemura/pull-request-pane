@@ -4,6 +4,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This pr
 stable release yet: version numbers may still change shape between releases (see README's
 "Status" section).
 
+## [Unreleased]
+
+### Fixed
+
+- A pull request keeps the checks, review decision and mergeability already on screen when the
+  pane refetches its entries. Before, every finished turn and every `gh` shell command sent each
+  pull request back to `fetching checks…` until the next 60-second poll landed.
+
 ## [0.4.0] - 2026-10-16
 
 ### Added

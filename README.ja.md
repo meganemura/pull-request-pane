@@ -90,6 +90,7 @@ checks、review decision、mergeability は、それとは関係なく 60 秒ご
 
 各 pull request の status は、pane が開くとすぐに 1 回取得し、開いている間は 60 秒ごとに取得する。
 まだ status がない pull request は `fetching checks…` と表示する。
+一度取得した status はそのまま表示を続けるので、entry を取り直しても（turn が終わったあとや、セッションで `gh` コマンドを実行したあと）status が消えることはない。
 entry の下のフッタは、取得中は `status updating…`、取得が終わると `status <time>` と表示する。
 取得したあとは、`▶ checks` のトグルと、色の付いた 1 語を描く。
 語は `failing`（赤）、`running`（黄）、`passing`（緑）、`no checks` のどれかである。

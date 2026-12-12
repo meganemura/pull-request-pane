@@ -180,6 +180,14 @@ const STORE_KEY = 'snapshot'
 
 type Snapshot = { repo: string | null; entries: Entry[]; refreshedAt: string | null }
 
+// A check status is a measurement with a time on it, and the snapshot carries no time for it:
+// `statusAt` is this session's own. A status read back in a later session would draw as current
+// with nothing to say how old it is, so the snapshot keeps the entry list alone, which is all it
+// is there for. Each session fetches its own statuses.
+function withoutStatus(entry: Entry): Entry {
+  return { kind: entry.kind, number: entry.number, title: entry.title, body: entry.body, url: entry.url, state: entry.state }
+}
+
 function isEntry(value: unknown): value is Entry {
   if (typeof value !== 'object' || value === null) return false
   const kind = Reflect.get(value, 'kind')
@@ -230,6 +238,27 @@ export function withReviewPreserved(state: Pick<State, 'review' | 'entries'>, fr
     const key = entryKeyOf(entry)
     if (!activeKeys.has(key)) return entry
     return state.entries.find((candidate) => entryKeyOf(candidate) === key) ?? entry
+  })
+}
+
+// Only the status poll fetches a check status; the `gh pr list` and `gh pr view` records a
+// refresh re-collects entries from carry no such field. So a fresh record for a pull request the
+// pane already shows checks for arrives with that field missing, and taking it as it comes put
+// every pull request back to `fetching checks…` after each finished turn and each `gh` shell
+// command, for up to a poll period. The last status known for the same key is carried over
+// instead, as `withReviewPreserved` carries an entry under review over; the next poll replaces
+// it. A status older than the entry it lands on is still the last measurement of that pull
+// request's checks, which is what the line it draws claims to be.
+export function withStatusCarriedOver(priorEntries: readonly Entry[], freshEntries: Entry[]): Entry[] {
+  const priorStatuses = new Map<string, PrStatus>()
+  for (const entry of priorEntries) {
+    if (entry.status !== undefined) priorStatuses.set(entryKeyOf(entry), entry.status)
+  }
+  if (priorStatuses.size === 0) return freshEntries
+  return freshEntries.map((entry) => {
+    if (entry.status !== undefined) return entry
+    const status = priorStatuses.get(entryKeyOf(entry))
+    return status === undefined ? entry : { ...entry, status }
   })
 }
 
@@ -513,10 +542,10 @@ async function refresh(state: State): Promise<void> {
       if (result.kind === 'ok') {
         state.repo = result.repo
         const priorEntries = state.entries
-        state.entries = withReviewPreserved(state, result.entries)
+        state.entries = withReviewPreserved(state, withStatusCarriedOver(priorEntries, result.entries))
         state.review = withOrphanedReviewDropped(state.review, priorEntries)
         state.error = null
-        const snapshot: Snapshot = { repo: state.repo, entries: state.entries, refreshedAt: state.refreshedAt }
+        const snapshot: Snapshot = { repo: state.repo, entries: state.entries.map(withoutStatus), refreshedAt: state.refreshedAt }
         void host.storeSet(STORE_KEY, snapshot).catch(() => undefined)
       } else {
         state.entries = []
@@ -535,10 +564,10 @@ async function refresh(state: State): Promise<void> {
 // not have its offsets invalidated, or its text lost, out from under it. Restarts the poll timer
 // too, so the person is not left waiting up to another `POLL_MS` for the checks fetch this same
 // press just asked for. `refresh` before `pollStatuses`, not together: `refresh` replaces
-// `state.entries` wholesale from `gh pr list`, whose records carry no `status` field, so
-// running the two concurrently let `refresh` finish after `pollStatuses` and overwrite the
-// status it had just written in (checked: run concurrently, the test below saw `fetching
-// checks…` where it expects `no checks`) — the opposite of what asking for both at once is for.
+// `state.entries` wholesale, carrying each status over from the list it read when it started, so
+// a status the poll writes in between is read before it lands and lost when the refresh assigns
+// (checked: run concurrently, the test below saw `fetching checks…` where it expects `no
+// checks`) — the opposite of what asking for both at once is for.
 async function manualRefresh(state: State, host: Host): Promise<void> {
   stopPoll(state)
   startPoll(state, host)

@@ -6,10 +6,10 @@
 
 ![The pane beside the transcript, showing a merged pull request with its checks passing](docs/images/pane.png)
 
-pull-request-pane は、今のセッションに関係する GitHub の pull request を、transcript の横の pane に表示する Claude Code の plugin（mod）である。
+pull-request-pane は、現在のセッションに関連する GitHub のプルリクエストを会話履歴の横のペインに表示する Claude Code のプラグイン（mod）である。
 
 - entry の title か description の上をドラッグすると、その範囲にコメントを残せる。両方のフィールドにいくつでも追加でき、entry 全体へのコメントも 1 つ追加できる。そのあと Submit を押すと、すべてを 1 つのプロンプトとして送る。
-- pane が開いている間、各 pull request の checks、review decision、mergeability はタイマーで更新される。
+- ペインを開いている間は、各プルリクエストのチェック結果、レビューの判定、マージの可否が定期的に更新される。
 
 pull request が close する issue と、transcript が触れている issue も entry として表示する。
 pull request の並びと issue の並びの間には線を引き、2 つが同じ種類の 1 つの一覧に見えないようにする。
